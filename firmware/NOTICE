@@ -1,0 +1,5 @@
+NRXUSB firmware
+Copyright 2026 Nishiyan Kobo
+
+This firmware includes code based on rcstick-f (https://github.com/opiopan/rcstick-f),
+Copyright opiopan, licensed under the Apache License, Version 2.0.

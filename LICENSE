@@ -1,0 +1,9 @@
+NRXUSB is open source hardware and software.
+
+- firmware/  Apache License, Version 2.0          (full text: firmware/LICENSE)
+- hardware/  CERN-OHL-S-2.0                       (full text: hardware/LICENSE, notice: hardware/NOTICE)
+
+Copyright 2026 Nishiyan Kobo
+
+Parts of the firmware are based on rcstick-f, Copyright opiopan,
+licensed under the Apache License, Version 2.0 (firmware/LICENSE-rcstick-f.txt).

@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "NRXUSB")(type "KiCad")(uri "${KIPRJMOD}/NRXUSB.kicad_sym")(options "")(descr "NRXUSB project symbols"))
+)
