@@ -37,6 +37,7 @@
  * LED
  *   blue on: looking for the transmitter / blue fast blink: tuning the frequency /
  *   blue slow blink: measuring (binding) / green: connected / red fast blink: failsafe /
+ *   (all colours are dimmed: switched on and off at 1 kHz by TIM3; green LED_G_DUTY %, red/blue LED_RB_DUTY % on)
  *   red slow blink: CC2500 not found (check NRX01 on J1)
  */
 #include <stdio.h>
@@ -47,7 +48,7 @@
 #include "sfhss.h"
 #include "board.h"
 
-#define FW_REV "NRXUSB S-FHSS RX Ver1.01"  // see ../../更新履歴.xlsx (sheet NRXUSB+NRX01)
+#define FW_REV "NRXUSB S-FHSS RX Ver1.03"  // see ../../更新履歴.xlsx (sheet NRXUSB+NRX01)
 
 #define PIN_GDO0   PA4
 #define PIN_BIND   PB12
@@ -66,6 +67,7 @@ static CC2500CTX g_cc;
 static SFHSSCTX  g_sf;
 static uint8_t   g_everConnected, g_failsafe;
 static uint16_t  g_out[SFHSS_NCH];
+static volatile uint8_t g_ledOn;                             // bit0 red, bit1 green, bit2 blue (dimmed by TIM3)
 
 // ---------------------------------------------------------------- interrupts on / off
 static inline uint32_t irqSave(void)
@@ -234,11 +236,47 @@ static void wdgInit(void)
 static inline void wdgFeed(void) { IWDG->CTLR = 0xAAAA; }
 
 // ---------------------------------------------------------------- LED (low = on)
+// The LEDs are too bright at full current: TIM3 switches them at 1 kHz.
+// Each period starts with the wanted colours on; CC1 switches green off, CC2 red and blue.
+#define LED_G_DUTY      25              // % on time of the green LED (100 = always on)
+#define LED_RB_DUTY     50              // % on time of the red and blue LEDs
+#define LED_PWM_US      1000            // 1 kHz, too fast to see
 static void led(int r, int g, int b)
 {
-    funDigitalWrite(PIN_LED_R, r ? FUN_LOW : FUN_HIGH);
-    funDigitalWrite(PIN_LED_G, g ? FUN_LOW : FUN_HIGH);
-    funDigitalWrite(PIN_LED_B, b ? FUN_LOW : FUN_HIGH);
+    uint8_t m = (uint8_t)((r ? 1 : 0) | (g ? 2 : 0) | (b ? 4 : 0));
+    g_ledOn = m;
+    if (!(m & 1)) funDigitalWrite(PIN_LED_R, FUN_HIGH);      // off at once; on at the next period
+    if (!(m & 2)) funDigitalWrite(PIN_LED_G, FUN_HIGH);
+    if (!(m & 4)) funDigitalWrite(PIN_LED_B, FUN_HIGH);
+}
+void TIM3_IRQHandler(void) INTERRUPT_DECORATOR;
+void TIM3_IRQHandler(void)
+{
+    uint16_t f = TIM3->INTFR;
+    TIM3->INTFR = (uint16_t)~f;                              // clear the flags we saw
+    uint8_t m = g_ledOn;
+    if (f & TIM_UIF) {                                       // period start: on
+        if (m & 1) funDigitalWrite(PIN_LED_R, FUN_LOW);
+        if (m & 2) funDigitalWrite(PIN_LED_G, FUN_LOW);
+        if (m & 4) funDigitalWrite(PIN_LED_B, FUN_LOW);
+    }
+    if (f & TIM_CC1IF) funDigitalWrite(PIN_LED_G, FUN_HIGH);                 // after LED_G_DUTY %
+    if (f & TIM_CC2IF) { funDigitalWrite(PIN_LED_R, FUN_HIGH); funDigitalWrite(PIN_LED_B, FUN_HIGH); }  // after LED_RB_DUTY %
+}
+static void ledPwmInit(void)                                 // TIM3: 1 MHz count, 1 ms period, no pins
+{
+    RCC->APB1PCENR |= RCC_APB1Periph_TIM3;
+    RCC->APB1PRSTR |= RCC_APB1Periph_TIM3;
+    RCC->APB1PRSTR &= ~RCC_APB1Periph_TIM3;
+    TIM3->PSC = (uint16_t)(FUNCONF_SYSTEM_CORE_CLOCK / 1000000 - 1);
+    TIM3->ATRLR = LED_PWM_US - 1;
+    TIM3->CH1CVR = LED_PWM_US * LED_G_DUTY / 100;
+    TIM3->CH2CVR = LED_PWM_US * LED_RB_DUTY / 100;
+    TIM3->SWEVGR = TIM_UG;
+    TIM3->INTFR = 0;
+    TIM3->DMAINTENR = TIM_UIE | TIM_CC1IE | TIM_CC2IE;
+    TIM3->CTLR1 |= TIM_CEN;
+    NVIC_EnableIRQ(TIM3_IRQn);
 }
 
 // ---------------------------------------------------------------- GDO0 (PA4) interrupt
@@ -284,6 +322,7 @@ int main(void)
     funDigitalWrite(PIN_BIND, FUN_HIGH);                     // internal pull-up
     funPinMode(PIN_BIND, GPIO_CFGLR_IN_PUPD);
     funPinMode(PIN_GDO0, GPIO_CFGLR_IN_FLOAT);
+    ledPwmInit();
 
     logInit();
     for (int i = 0; i < SFHSS_NCH; i++) g_out[i] = SFHSS_CENTERPOS_WIDTH;

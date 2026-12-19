@@ -25,7 +25,7 @@
 // 1A86:FE10 = WCH (VID 1A86) の SDK の例の番号。WCH の正式な割り当てではない (2026-12-16 に使う人が決めた)。
 #define FUSB_USB_VID 0x1A86
 #define FUSB_USB_PID 0xFE10
-#define FUSB_USB_REV 0x0101 // 1.01
+#define FUSB_USB_REV 0x0103 // 1.03
 #define FUSB_STR_MANUFACTURER u"Nishiyan Kobo"
 #define FUSB_STR_PRODUCT      u"NRXUSB S-FHSS Receiver"
 #define FUSB_STR_SERIAL       u"0001"
