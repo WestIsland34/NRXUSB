@@ -1,5 +1,5 @@
 // NRXUSB: USB の設定と記述子 (ch32fun extralibs/fsusb.c が読む)
-// HID ジョイスティック 1 つ: 軸 8 本 (16 bit, 0..2047) + ボタン 8 個 = 17 バイト、レポート ID なし。
+// HID ジョイスティック 1 つ: 軸 8 本 (16 bit, 0..4096、Ver1.04 から Futaba WSC-1 と同じ値と軸) + ボタン 8 個 = 17 バイト、レポート ID なし。
 // 形は NRX01 ファーム (ble_link.cpp) の BLE ゲームパッドと同じ。
 #ifndef _USB_CONFIG_H
 #define _USB_CONFIG_H
@@ -25,7 +25,7 @@
 // 1A86:FE10 = WCH (VID 1A86) の SDK の例の番号。WCH の正式な割り当てではない (2026-12-16 に使う人が決めた)。
 #define FUSB_USB_VID 0x1A86
 #define FUSB_USB_PID 0xFE10
-#define FUSB_USB_REV 0x0103 // 1.03
+#define FUSB_USB_REV 0x0104 // 1.04
 #define FUSB_STR_MANUFACTURER u"Nishiyan Kobo"
 #define FUSB_STR_PRODUCT      u"NRXUSB S-FHSS Receiver"
 #define FUSB_STR_SERIAL       u"0001"
@@ -51,9 +51,9 @@ static const uint8_t JoyRepDesc[] = {
 	0x09, 0x30, 0x09, 0x31, //   X (CH1 aileron), Y (CH2 elevator)
 	0x09, 0x32, 0x09, 0x33, //   Z (CH3 throttle), Rx (CH4 rudder)
 	0x09, 0x34, 0x09, 0x35, //   Ry (CH5), Rz (CH6)
-	0x09, 0x36, 0x09, 0x36, //   Slider (CH7), Slider (CH8)
+	0x09, 0x37, 0x09, 0x36, //   Dial (CH7), Slider (CH8)  (as the WSC-1)
 	0x15, 0x00,             //   Logical Minimum (0)
-	0x26, 0xFF, 0x07,       //   Logical Maximum (2047)
+	0x26, 0x00, 0x10,       //   Logical Maximum (4096)
 	0x75, 0x10,             //   Report Size (16)
 	0x95, 0x08,             //   Report Count (8)
 	0x81, 0x02,             //   Input (Data, Variable, Absolute)

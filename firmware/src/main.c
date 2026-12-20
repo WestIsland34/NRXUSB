@@ -22,8 +22,9 @@
  *   HSI 48 MHz (no crystal; USB uses the HSI as well)
  *
  * USB (HID joystick, same layout as the NRX01 BLE gamepad)
- *   8 axes 0..2047: X = CH1, Y = CH2, Z = CH3, Rx = CH4, Ry = CH5, Rz = CH6, Slider = CH7, Slider = CH8
- *   (1520 us = 1024, 0.5 us steps). 8 buttons: 1..4 = CH5..CH8 above 1700 us, 5..8 = CH5..CH8 below 1340 us.
+ *   8 axes 0..4096: X = CH1, Y = CH2, Z = CH3, Rx = CH4, Ry = CH5, Rz = CH6, Dial = CH7, Slider = CH8
+ *   (Ver1.04: the same values and axes as the Futaba WSC-1, measured side by side 2026-12-20:
+ *   value = 2048 - 3.2 * (us - 1520), rounded down, i.e. reversed: 880 us = 4096, 1520 us = 2048, 2160 us = 0). 8 buttons: 1..4 = CH5..CH8 above 1700 us, 5..8 = CH5..CH8 below 1340 us.
  *   Sent when a value changes (at most every 2 ms) and at least every 100 ms.
  *   Before the transmitter has been connected once: all axes centred.
  *   Signal lost for 1 s: failsafe. CH3 (throttle on Futaba) goes to 1100 us, the others hold.
@@ -48,7 +49,7 @@
 #include "sfhss.h"
 #include "board.h"
 
-#define FW_REV "NRXUSB S-FHSS RX Ver1.03"  // see ../../更新履歴.xlsx (sheet NRXUSB+NRX01)
+#define FW_REV "NRXUSB S-FHSS RX Ver1.04"  // see ../../更新履歴.xlsx (sheet NRXUSB+NRX01)
 
 #define PIN_GDO0   PA4
 #define PIN_BIND   PB12
@@ -134,10 +135,13 @@ static void logStr(const char *s)                            // never waits: dro
 #define LOGF(...) do { char _b[120]; snprintf(_b, sizeof(_b), __VA_ARGS__); logStr(_b); } while (0)
 
 // ---------------------------------------------------------------- USB HID joystick report
-static uint16_t usToAxis(uint16_t us)                        // same as the NRX01 BLE gamepad
+static uint16_t usToAxis(uint16_t us)                        // same values as the Futaba WSC-1 (Ver1.04)
 {
-    int v = ((int)us - 1008) * 2;                            // 1520 us -> 1024, 0.5 us steps
-    return (uint16_t)(v < 0 ? 0 : (v > 2047 ? 2047 : v));
+    // WSC-1 (USB 1008:000A) and NRXUSB read side by side from one transmitter (2026-12-20, CH1/CH2/CH4,
+    // 2,200+ points each): w = floor(6912 - 3.2 * us) exactly. 1520 us -> 2048, larger us -> smaller value.
+    int v = (34560 - 16 * (int)us) / 5;                      // = 6912 - 3.2 us, floor for v >= 0
+    if (34560 - 16 * (int)us < 0) v = 0;
+    return (uint16_t)(v > 4096 ? 4096 : v);
 }
 static void makeReport(uint8_t *r, const uint16_t *us)
 {
