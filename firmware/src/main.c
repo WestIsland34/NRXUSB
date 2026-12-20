@@ -23,7 +23,7 @@
  *
  * USB (HID joystick, same layout as the NRX01 BLE gamepad)
  *   8 axes 0..4096: X = CH1, Y = CH2, Z = CH3, Rx = CH4, Ry = CH5, Rz = CH6, Dial = CH7, Slider = CH8
- *   (Ver1.04: the same values and axes as the Futaba WSC-1, measured side by side 2026-12-20:
+ *   (the same values and axes as the Futaba WSC-1, measured side by side:
  *   value = 2048 - 3.2 * (us - 1520), rounded down, i.e. reversed: 880 us = 4096, 1520 us = 2048, 2160 us = 0). 8 buttons: 1..4 = CH5..CH8 above 1700 us, 5..8 = CH5..CH8 below 1340 us.
  *   Sent when a value changes (at most every 2 ms) and at least every 100 ms.
  *   Before the transmitter has been connected once: all axes centred.
@@ -31,9 +31,14 @@
  *
  * Binding
  *   No transmitter stored (first start): the first S-FHSS transmitter heard is bound.
- *   To bind again: hold BIND (SW1) while plugging in, or hold it for 1 s while running.
+ *   To bind again: hold BIND (SW1) while plugging in, or hold it for 1 s while running,
+ *   or send the text "BIND" as feature report 0 (SET_REPORT; the test page has a button for it).
  *   Binding first tunes the frequency (FSCTRL0) to the transmitter, then measures the hopping timing.
  *   The transmitter ID and FSCTRL0 are kept in the last flash page (0x0800F700, 256 bytes).
+ *
+ * Version
+ *   GET_REPORT (feature report, no report ID, 32 bytes) returns FW_REV as text: the test page shows it.
+ *   SET_REPORT on the same feature report with the text "BIND" starts binding (see Binding).
  *
  * LED
  *   blue on: looking for the transmitter / blue fast blink: tuning the frequency /
@@ -44,12 +49,12 @@
 #include <stdio.h>
 #include <string.h>
 #include "ch32fun.h"
-#include "fsusb.h"           // also pulls in extralibs/fsusb.c
+#include "fsusb.h"           // extralibs/fsusb.c is compiled through src/fsusb_build.c
 #include "cc2500.h"
 #include "sfhss.h"
 #include "board.h"
 
-#define FW_REV "NRXUSB S-FHSS RX Ver1.04"  // see ../../更新履歴.xlsx (sheet NRXUSB+NRX01)
+#define FW_REV "NRXUSB S-FHSS RX Ver1.00"  // see ../../更新履歴.xlsx (sheet NRXUSB+NRX01)
 
 #define PIN_GDO0   PA4
 #define PIN_BIND   PB12
@@ -135,9 +140,9 @@ static void logStr(const char *s)                            // never waits: dro
 #define LOGF(...) do { char _b[120]; snprintf(_b, sizeof(_b), __VA_ARGS__); logStr(_b); } while (0)
 
 // ---------------------------------------------------------------- USB HID joystick report
-static uint16_t usToAxis(uint16_t us)                        // same values as the Futaba WSC-1 (Ver1.04)
+static uint16_t usToAxis(uint16_t us)                        // same values as the Futaba WSC-1
 {
-    // WSC-1 (USB 1008:000A) and NRXUSB read side by side from one transmitter (2026-12-20, CH1/CH2/CH4,
+    // WSC-1 (USB 1008:000A) and NRXUSB read side by side from one transmitter (CH1/CH2/CH4,
     // 2,200+ points each): w = floor(6912 - 3.2 * us) exactly. 1520 us -> 2048, larger us -> smaller value.
     int v = (34560 - 16 * (int)us) / 5;                      // = 6912 - 3.2 us, floor for v >= 0
     if (34560 - 16 * (int)us < 0) v = 0;
@@ -156,6 +161,34 @@ static void makeReport(uint8_t *r, const uint16_t *us)
         if (us[4 + i] < 1340) buttons |= (uint8_t)(1u << (4 + i));
     }
     r[16] = buttons;
+}
+// GET_REPORT (feature, no report ID) returns FW_REV, so the test page can show the version.
+// SET_REPORT (feature, no report ID) with the text "BIND" asks the main loop to bind again.
+// Everything else is stalled.
+static uint8_t s_feature[NRXUSB_FEATURE_LEN];
+int HandleHidUserGetReportSetup(struct _USBState *ctx, tusb_control_request_t *req)
+{
+    if ((req->wValue >> 8) != 3 || (req->wValue & 0xFF) != 0) return -1;   // feature report 0 only
+    memset(s_feature, 0, sizeof(s_feature));
+    strncpy((char *)s_feature, FW_REV, sizeof(s_feature) - 1);
+    ctx->pCtrlPayloadPtr = s_feature;
+    return req->wLength < sizeof(s_feature) ? req->wLength : (int)sizeof(s_feature);
+}
+static uint8_t s_cmd[NRXUSB_FEATURE_LEN];
+static volatile uint8_t g_webBind;                           // set by SET_REPORT "BIND", cleared by the main loop
+int HandleHidUserSetReportSetup(struct _USBState *ctx, tusb_control_request_t *req)
+{
+    if ((req->wValue >> 8) != 3 || (req->wValue & 0xFF) != 0) return -1;   // feature report 0 only
+    memset(s_cmd, 0, sizeof(s_cmd));
+    ctx->pCtrlPayloadPtr = s_cmd;                            // fsusb copies the data stage here
+    return req->wLength < sizeof(s_cmd) ? req->wLength : (int)sizeof(s_cmd);
+}
+void HandleHidUserReportDataOut(struct _USBState *ctx, uint8_t *data, int len) { (void)ctx; (void)data; (void)len; }
+int HandleHidUserReportDataIn(struct _USBState *ctx, uint8_t *data, int len) { (void)ctx; (void)data; return len; }
+void HandleHidUserReportOutComplete(struct _USBState *ctx)
+{
+    (void)ctx;
+    if (memcmp(s_cmd, "BIND", 4) == 0) g_webBind = 1;
 }
 static int usbConfigured(void) { return USBFSCTX.USBFS_DevEnumStatus != 0; }
 static void hidSend(const uint16_t *us, uint32_t now)
@@ -187,9 +220,6 @@ static void hidSend(const uint16_t *us, uint32_t now)
 #define CFG_TXA    0xA5A50000u                               // word 0: 0xA5A5xxxx = transmitter ID xxxx
 #define CFG_TRIM   0x5A5A0000u                               // word 1: 0x5A5A00nn = FSCTRL0 nn
 #define FSCTRL0_DEFAULT (-30)                                // first NRX01; binding tunes it anyway
-#ifndef CR_PG_STRT
-#define CR_PG_STRT 0x00200000u                               // FLASH_CTLR bit 21: start the page program
-#endif
 static int32_t cfgTxaddr(void)
 {
     uint32_t w = ((volatile uint32_t *)CFG_ADDR)[0];
@@ -213,14 +243,19 @@ static void cfgSave(int32_t txaddr, int8_t trim)             // a few ms with in
     FLASH->CTLR = CR_PAGE_ER | CR_STRT_Set;
     while (FLASH->STATR & FLASH_STATR_BSY) {}
     FLASH->STATR = FLASH_STATR_EOP;
-    // program the whole page (64 words), the rest stays 0xFFFFFFFF
+    // program the whole page. The CH32X035 works like the CH32V003 (as ch32fun's minichlink writes it):
+    // reset the page buffer, load it one word at a time (BUF_LOAD after each word), then ADDR + STRT.
+    // (The CH32V20x start bit, CTLR bit 21, does nothing here.)
     FLASH->CTLR = CR_PAGE_PG;
+    FLASH->CTLR = CR_PAGE_PG | FLASH_CTLR_BUFRST;
     while (FLASH->STATR & FLASH_STATR_BSY) {}
     for (int i = 0; i < CFG_WORDS; i++) {
         ((volatile uint32_t *)CFG_ADDR)[i] = i == 0 ? w0 : (i == 1 ? w1 : 0xFFFFFFFFu);
-        while (FLASH->STATR & 0x02) {}                       // WRBSY
+        FLASH->CTLR = CR_PAGE_PG | FLASH_CTLR_BUFLOAD;
+        while (FLASH->STATR & FLASH_STATR_BSY) {}
     }
-    FLASH->CTLR = CR_PAGE_PG | CR_PG_STRT;
+    FLASH->ADDR = CFG_ADDR;
+    FLASH->CTLR = CR_PAGE_PG | CR_STRT_Set;
     while (FLASH->STATR & FLASH_STATR_BSY) {}
     FLASH->STATR = FLASH_STATR_EOP;
     FLASH->CTLR = 0;
@@ -371,6 +406,8 @@ int main(void)
     LOGF("calibrated 30 channels, looking for the transmitter...\r\n");
 
     uint32_t lastPoll = 0, lastLog = 0, bindStart = 0;
+    uint32_t seenSeq = 0, lastNew = 0;                       // failsafe by new packets
+    int recent = 0;
     int bindIgnore = bindHeld, bindDone = 0;
     while (1) {
         wdgFeed();
@@ -416,7 +453,11 @@ int main(void)
         now = (int32_t)micros();
 
         // outputs / failsafe
-        int fresh = g_everConnected && (int32_t)(now - g_sf.lastValid) < (int32_t)FAILSAFE_US;
+        // "fresh" follows new packets (validSeq), not the time difference to lastValid: that difference
+        // would wrap after 2^31 us (about 36 min) without a packet and end the failsafe.
+        if (g_sf.validSeq != seenSeq) { seenSeq = g_sf.validSeq; lastNew = (uint32_t)now; recent = 1; }
+        else if (recent && (uint32_t)now - lastNew >= FAILSAFE_US) recent = 0;   // stays 0 until a new packet
+        int fresh = g_everConnected && recent;
         if (fresh) {
             if (g_failsafe) { g_failsafe = 0; LOGF("failsafe off\r\n"); }
             for (int i = 0; i < SFHSS_NCH; i++) g_out[i] = g_sf.data[i];
@@ -438,6 +479,12 @@ int main(void)
             bindIgnore = 0;
             bindStart = 0;
             bindDone = 0;
+        }
+        // "BIND" from the test page (SET_REPORT): same as holding BIND for 1 s
+        if (g_webBind) {
+            g_webBind = 0;
+            LOGF("bind: asked over USB\r\n");
+            startBind();
         }
 
         // LED

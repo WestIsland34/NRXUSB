@@ -9,9 +9,9 @@ CH32X035F8U6 (WCH, RISC-V, USB full-speed) that carries an NRX01 radio module
 
 ## USB HID
 
-- 8 axes (0..4096, the same values and axes as the Futaba WSC-1 from firmware Ver1.04; 1520 us = 2048, larger us gives a smaller value): X = CH1, Y = CH2, Z = CH3, Rx = CH4, Ry = CH5, Rz = CH6, Dial = CH7, Slider = CH8
+- 8 axes (0..4096, the same values and axes as the Futaba WSC-1; 1520 us = 2048, larger us gives a smaller value): X = CH1, Y = CH2, Z = CH3, Rx = CH4, Ry = CH5, Rz = CH6, Dial = CH7, Slider = CH8
 - 8 buttons: 1..4 = CH5..CH8 above 1700 us, 5..8 = CH5..CH8 below 1340 us
-- USB ID: 1209:4E52 (assigned by [pid.codes](https://pid.codes/1209/4E52/))  <!-- 申し込みが通るまでファームは 1A86:FE10 -->
+- USB ID: 1A86:FE10 for now. 1209:4E52 has been requested at pid.codes ([pull request](https://github.com/pidcodes/pidcodes.github.com/pull/1464)); the firmware will move to it once it is assigned.
 
 ## Contents
 

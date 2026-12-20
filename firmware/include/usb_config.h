@@ -1,5 +1,8 @@
 // NRXUSB: USB の設定と記述子 (ch32fun extralibs/fsusb.c が読む)
-// HID ジョイスティック 1 つ: 軸 8 本 (16 bit, 0..4096、Ver1.04 から Futaba WSC-1 と同じ値と軸) + ボタン 8 個 = 17 バイト、レポート ID なし。
+// HID ジョイスティック 1 つ: 軸 8 本 (16 bit, 0..4096、Futaba WSC-1 と同じ値と軸) + ボタン 8 個 = 17 バイト、レポート ID なし。
+// 機能レポート (Feature, ベンダー定義 32 バイト): GET_REPORT で FW_REV の文字 (例 "NRXUSB S-FHSS RX Ver1.00") を返す。
+// SET_REPORT で "BIND" の文字を受け取ると、バインドをやり直す (BIND を 1 秒押したのと同じ)。
+// テストページ (nrxusb_test.html) がこれを読んで版を表示する。
 // 形は NRX01 ファーム (ble_link.cpp) の BLE ゲームパッドと同じ。
 #ifndef _USB_CONFIG_H
 #define _USB_CONFIG_H
@@ -7,12 +10,12 @@
 #include "funconfig.h"
 #include "ch32fun.h"
 
-#define FUSB_CONFIG_EPS       2 // EP0 + EP1
-#define FUSB_EP1_MODE         1 // EP1 = IN (TX)
+#define FUSB_BUFFERS_NUMBER   2 // EP0 + EP1 (ch32fun 135d35a 以降の書き方。無いと EP1 が使われない)
+#define FUSB_EP1_MODE         USBFS_EP_MODE_TX // EP1 = IN (TX)
 #define FUSB_SUPPORTS_SLEEP   0
 #define FUSB_HID_INTERFACES   1
 #define FUSB_CURSED_TURBO_DMA 0
-#define FUSB_HID_USER_REPORTS 0
+#define FUSB_HID_USER_REPORTS 1 // the version feature report (GET_REPORT)
 #define FUSB_IO_PROFILE       0
 #define FUSB_USE_HPE          0
 #define FUSB_USER_HANDLERS    0
@@ -25,12 +28,13 @@
 // 1A86:FE10 = WCH (VID 1A86) の SDK の例の番号。WCH の正式な割り当てではない (2026-12-16 に使う人が決めた)。
 #define FUSB_USB_VID 0x1A86
 #define FUSB_USB_PID 0xFE10
-#define FUSB_USB_REV 0x0104 // 1.04
+#define FUSB_USB_REV 0x0100 // 1.00
 #define FUSB_STR_MANUFACTURER u"Nishiyan Kobo"
 #define FUSB_STR_PRODUCT      u"NRXUSB S-FHSS Receiver"
 #define FUSB_STR_SERIAL       u"0001"
 
 #define NRXUSB_REPORT_LEN 17
+#define NRXUSB_FEATURE_LEN 32   // version string, zero padded
 
 static const uint8_t device_descriptor[] = {
 	18, 1,                  // bLength, DEVICE
@@ -62,6 +66,13 @@ static const uint8_t JoyRepDesc[] = {
 	0x15, 0x00, 0x25, 0x01, //   0..1
 	0x75, 0x01, 0x95, 0x08, //   8 x 1 bit
 	0x81, 0x02,             //   Input (Data, Variable, Absolute)
+	0x06, 0x00, 0xFF,       //   Usage Page (Vendor 0xFF00)       firmware version
+	0x09, 0x01,             //   Usage (1)
+	0x15, 0x00,             //   Logical Minimum (0)
+	0x26, 0xFF, 0x00,       //   Logical Maximum (255)
+	0x75, 0x08,             //   Report Size (8)
+	0x95, NRXUSB_FEATURE_LEN, //   Report Count (32)
+	0xB1, 0x02,             //   Feature (Data, Variable, Absolute)
 	0xC0                    // End Collection
 };
 

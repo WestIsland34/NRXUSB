@@ -52,7 +52,7 @@
 //          (reset value, WOR unused), 21 FREND1 B6->56, 23 FSCAL3 EA->A9, 25 FSCAL1 11->00.
 //          Kept on purpose: 00 IOCFG2 2E (GDO2 not connected), 02 IOCFG0 07 (packet interrupt),
 //          PATABLE 0 (never transmit: no technical conformity).
-//          Ver1.01 (2026-12-13): 07 PKTCTRL1 0C -> 04 (APPEND_STATUS only, as Betaflight). The datasheet says
+//          NRX01 Ver1.01 (2026-12-13): 07 PKTCTRL1 0C -> 04 (APPEND_STATUS only, as Betaflight). The datasheet says
 //          CRC_AUTOFLUSH cannot be used with PKTCTRL0.CC2400_EN = 1 (S-FHSS needs it), and it did nothing:
 //          the 2026-11-30 range tests still counted thousands of bad-CRC packets (stat.badcrc). Bad packets
 //          are dropped by the CRC_OK bit of the appended status (parsePacket).
@@ -62,7 +62,7 @@
 //          of the packets there, 0x43 2-4 % (both receivers). BSCFG 6C and FREND1 56 were no worse.
 //          Results: tools/range_test_2026-11-30_7m_regs.txt
 static const uint8_t SFHSS_init_values[] = {
-  /* 00 */ 0x2e, 0x2e, 0x07, 0x07, 0xD3, 0x91, 0x0D, 0x04,   // 07 PKTCTRL1: 0x04 = APPEND_STATUS (Ver1.01; was 0x0C with CRC_AUTOFLUSH)
+  /* 00 */ 0x2e, 0x2e, 0x07, 0x07, 0xD3, 0x91, 0x0D, 0x04,   // 07 PKTCTRL1: 0x04 = APPEND_STATUS (NRX01 Ver1.01; was 0x0C with CRC_AUTOFLUSH)
   /* 08 */ 0x0c, 0x29, 0x10, 0x06, 0x00, 0x5c, 0x4e, SFHSS_FREQ0_VAL + SFHSS_COARSE,
   /* 10 */ 0x7c, 0x43, 0x03, 0x23, 0x3b, 0x44, 0x07, 0x0f,   // 12 MDMCFG2: 0x03 = DC blocking filter ON; 17 MCSM1 0x0F (Betaflight)
   /* 18 */ 0x08, 0x1d, 0x6c, 0x43, 0x40, 0x91, 0x87, 0x6b,   // 1A BSCFG 0x6C (Betaflight), 1B AGCCTRL2 0x43 (NOT Betaflight, see below)
